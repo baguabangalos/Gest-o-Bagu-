@@ -15457,6 +15457,14 @@
       if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(u).then(function(){ showToast("Link copiado"); }, function(){ window.prompt("Copie o link:", u); }); }
       else window.prompt("Copie o link:", u);
     }; });
+    var qrCopiaTodos = main.querySelector("#copiarLinksQrsBtn");
+    if(qrCopiaTodos) qrCopiaTodos.onclick = function(){
+      var ls = []; main.querySelectorAll(".qr-bagua[data-qr-id]").forEach(function(c){ if(c.querySelector(".qr-sel").checked){ var id = c.getAttribute("data-qr-id"), a = (state.acomodacoes||[]).filter(function(x){ return x.id===id; })[0]; ls.push((a?a.nome:id)+": "+urlScanAcomodacao(id)); } });
+      if(!ls.length){ showToast("Marque ao menos uma acomodação"); return; }
+      var t = ls.join("\n");
+      if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(t).then(function(){ showToast(ls.length+" links copiados"); }, function(){ window.prompt("Copie os links:", t); }); }
+      else window.prompt("Copie os links:", t);
+    };
     var qrShSel = main.querySelector("#compartilharQrsSelBtn");
     if(qrShSel) qrShSel.onclick = function(){
       var ids = []; main.querySelectorAll(".qr-bagua[data-qr-id]").forEach(function(c){ if(c.querySelector(".qr-sel").checked) ids.push(c.getAttribute("data-qr-id")); });
@@ -15528,6 +15536,7 @@
     html += '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">' +
       '<button type="button" id="qrSelTodosBtn" style="flex:1;min-width:130px;background:#fff;color:var(--teal-900);border:1px solid var(--line);border-radius:9px;padding:11px;font-family:inherit;font-size:13px;font-weight:700;">Marcar todos</button>' +
       '<button type="button" id="qrSelNenhumBtn" style="flex:1;min-width:130px;background:#fff;color:var(--teal-900);border:1px solid var(--line);border-radius:9px;padding:11px;font-family:inherit;font-size:13px;font-weight:700;">Desmarcar todos</button></div>';
+    html += '<button type="button" id="copiarLinksQrsBtn" style="display:block;width:100%;margin-top:8px;background:#fff;color:var(--teal-900);border:1px solid var(--line);border-radius:9px;padding:12px;font-family:inherit;font-size:13.5px;font-weight:700;">Copiar links dos selecionados</button>';
     html += '<button type="button" id="compartilharQrsSelBtn" style="display:block;width:100%;margin-top:8px;background:var(--teal-700);color:#fff;border:none;border-radius:9px;padding:12px;font-family:inherit;font-size:13.5px;font-weight:700;">Compartilhar selecionados</button>';
     html += '<button type="button" id="imprimirQrsSelBtn" style="display:block;width:100%;margin-top:8px;background:var(--teal-700);color:#fff;border:none;border-radius:9px;padding:12px;font-family:inherit;font-size:13.5px;font-weight:700;">'+ic("printer")+' Imprimir selecionados</button>';
     html += '<button type="button" id="imprimirQrsBtn" style="display:block;width:100%;margin-top:8px;background:var(--teal-100);color:var(--teal-900);border:none;border-radius:9px;padding:11px;font-family:inherit;font-size:13.5px;font-weight:700;">'+ic("printer")+' Imprimir todos de uma vez</button>';
