@@ -15452,6 +15452,11 @@
       qrAtualizarBotao();
     };
     main.querySelectorAll("[data-qr-share]").forEach(function(btn){ btn.onclick = function(e){ e.stopPropagation(); qrCompartilhar([btn.getAttribute("data-qr-share")]); }; });
+    main.querySelectorAll("[data-qr-link]").forEach(function(btn){ btn.onclick = function(e){
+      e.stopPropagation(); var u = urlScanAcomodacao(btn.getAttribute("data-qr-link"));
+      if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(u).then(function(){ showToast("Link copiado"); }, function(){ window.prompt("Copie o link:", u); }); }
+      else window.prompt("Copie o link:", u);
+    }; });
     var qrShSel = main.querySelector("#compartilharQrsSelBtn");
     if(qrShSel) qrShSel.onclick = function(){
       var ids = []; main.querySelectorAll(".qr-bagua[data-qr-id]").forEach(function(c){ if(c.querySelector(".qr-sel").checked) ids.push(c.getAttribute("data-qr-id")); });
@@ -15515,6 +15520,7 @@
         '<p class="qr-nome">'+escapeHtml(a.nome)+'</p>' +
         '<div class="qr-papel"><img src="'+qrImg+'" alt="QR '+escapeHtml(a.nome)+'"></div>' +
         '<p class="qr-dica">Aponte a câmera do celular para realizar solicitações</p>' +
+        '<button type="button" class="qr-link-btn" data-qr-link="'+escapeHtml(a.id)+'" style="display:block;width:100%;margin-top:6px;background:#fff;color:var(--teal-900);border:1px solid var(--line);border-radius:8px;padding:8px;font-family:inherit;font-size:12.5px;font-weight:700;">Copiar link</button>' +
         '<button type="button" class="qr-share-btn" data-qr-share="'+escapeHtml(a.id)+'" style="display:block;width:100%;margin-top:8px;background:#fff;color:var(--teal-900);border:1px solid var(--line);border-radius:8px;padding:8px;font-family:inherit;font-size:12.5px;font-weight:700;">Compartilhar</button>' +
       '</div>';
     });
