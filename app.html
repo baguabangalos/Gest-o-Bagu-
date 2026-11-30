@@ -15451,7 +15451,51 @@
       main.querySelectorAll(".qr-bagua .qr-sel").forEach(function(cb){ var id = cb.closest(".qr-bagua").getAttribute("data-qr-id"); cb.checked = antes[id]; });
       qrAtualizarBotao();
     };
+    main.querySelectorAll("[data-qr-share]").forEach(function(btn){ btn.onclick = function(e){ e.stopPropagation(); qrCompartilhar([btn.getAttribute("data-qr-share")]); }; });
+    var qrShSel = main.querySelector("#compartilharQrsSelBtn");
+    if(qrShSel) qrShSel.onclick = function(){
+      var ids = []; main.querySelectorAll(".qr-bagua[data-qr-id]").forEach(function(c){ if(c.querySelector(".qr-sel").checked) ids.push(c.getAttribute("data-qr-id")); });
+      if(!ids.length){ showToast("Marque ao menos uma acomodação"); return; }
+      qrCompartilhar(ids);
+    };
     qrAtualizarBotao();
+  }
+  // Monta a imagem (nome + QR) de cada acomodação e abre o compartilhar do aparelho (WhatsApp, e-mail etc.).
+  function qrImagemBlob(a){
+    return new Promise(function(resolve){
+      var url = urlScanAcomodacao(a.id), img = new Image(); img.crossOrigin = "anonymous";
+      img.onload = function(){
+        try{
+          var cv = document.createElement("canvas"); cv.width = 640; cv.height = 780; var g = cv.getContext("2d");
+          g.fillStyle = "#fff"; g.fillRect(0,0,640,780);
+          g.fillStyle = "#1c4238"; g.font = "bold 40px sans-serif"; g.textAlign = "center"; g.fillText(a.nome, 320, 70);
+          g.drawImage(img, 80, 110, 480, 480);
+          g.fillStyle = "#333"; g.font = "26px sans-serif"; g.fillText("Aponte a câmera do celular", 320, 650); g.fillText("para realizar solicitações", 320, 690);
+          cv.toBlob(function(b){ resolve(b); }, "image/png");
+        }catch(e){ resolve(null); }
+      };
+      img.onerror = function(){ resolve(null); };
+      img.src = "https://api.qrserver.com/v1/create-qr-code/?size=480x480&margin=0&color=1c4238&bgcolor=ffffff&ecc=M&data=" + encodeURIComponent(url);
+    });
+  }
+  async function qrCompartilhar(ids){
+    var lista = (state.acomodacoes||[]).filter(function(a){ return ids.indexOf(a.id) > -1; });
+    if(!lista.length) return;
+    showToast("Preparando…");
+    var files = [], texto = lista.map(function(a){ return a.nome+": "+urlScanAcomodacao(a.id); }).join("\n");
+    for(var i=0;i<lista.length;i++){
+      var b = await qrImagemBlob(lista[i]);
+      if(b) files.push(new File([b], "QR "+lista[i].nome+".png", {type:"image/png"}));
+    }
+    try{
+      if(files.length && navigator.canShare && navigator.canShare({files:files})){
+        await navigator.share({files:files, title:"QR Code das acomodações", text:texto}); return;
+      }
+      if(navigator.share){ await navigator.share({title:"QR Code das acomodações", text:texto}); return; }
+    }catch(err){ if(err && err.name === "AbortError") return; }
+    // sem compartilhar do aparelho (computador): baixa as imagens e copia os links
+    files.forEach(function(f){ var u = URL.createObjectURL(f), l = document.createElement("a"); l.href = u; l.download = f.name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(function(){ URL.revokeObjectURL(u); }, 4000); });
+    try{ await navigator.clipboard.writeText(texto); showToast("Imagens baixadas e links copiados"); }catch(e){ showToast("Imagens baixadas"); }
   }
   function renderQrAcomodacoesHtml(){
     var html = '<div class="section-title" style="margin-top:22px;">'+ic("camera")+' QR Code das acomodações (check-in de limpeza)</div>';
@@ -15471,12 +15515,14 @@
         '<p class="qr-nome">'+escapeHtml(a.nome)+'</p>' +
         '<div class="qr-papel"><img src="'+qrImg+'" alt="QR '+escapeHtml(a.nome)+'"></div>' +
         '<p class="qr-dica">Aponte a câmera do celular para realizar solicitações</p>' +
+        '<button type="button" class="qr-share-btn" data-qr-share="'+escapeHtml(a.id)+'" style="display:block;width:100%;margin-top:8px;background:#fff;color:var(--teal-900);border:1px solid var(--line);border-radius:8px;padding:8px;font-family:inherit;font-size:12.5px;font-weight:700;">Compartilhar</button>' +
       '</div>';
     });
     html += '</div></div>';
     html += '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">' +
       '<button type="button" id="qrSelTodosBtn" style="flex:1;min-width:130px;background:#fff;color:var(--teal-900);border:1px solid var(--line);border-radius:9px;padding:11px;font-family:inherit;font-size:13px;font-weight:700;">Marcar todos</button>' +
       '<button type="button" id="qrSelNenhumBtn" style="flex:1;min-width:130px;background:#fff;color:var(--teal-900);border:1px solid var(--line);border-radius:9px;padding:11px;font-family:inherit;font-size:13px;font-weight:700;">Desmarcar todos</button></div>';
+    html += '<button type="button" id="compartilharQrsSelBtn" style="display:block;width:100%;margin-top:8px;background:var(--teal-700);color:#fff;border:none;border-radius:9px;padding:12px;font-family:inherit;font-size:13.5px;font-weight:700;">Compartilhar selecionados</button>';
     html += '<button type="button" id="imprimirQrsSelBtn" style="display:block;width:100%;margin-top:8px;background:var(--teal-700);color:#fff;border:none;border-radius:9px;padding:12px;font-family:inherit;font-size:13.5px;font-weight:700;">'+ic("printer")+' Imprimir selecionados</button>';
     html += '<button type="button" id="imprimirQrsBtn" style="display:block;width:100%;margin-top:8px;background:var(--teal-100);color:var(--teal-900);border:none;border-radius:9px;padding:11px;font-family:inherit;font-size:13.5px;font-weight:700;">'+ic("printer")+' Imprimir todos de uma vez</button>';
     return html;
