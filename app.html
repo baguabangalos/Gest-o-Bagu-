@@ -1635,7 +1635,7 @@
   // Permissões detalhadas por aba e ações especiais (mesmo modelo do estoque):
   // quem tem o módulo completo faz tudo; quem tem só uma aba, só aquela aba.
   var PERM_ABAS = {
-    restaurante:   {view:"restauranteView", attr:"data-rsub", abas:{abertas:"restaurante_comandas", contas:"restaurante_acomodacoes", historico:"restaurante_historico", cardapio:"restaurante_cardapio", relatorio:"restaurante_relatorio", "estoque-itens":"estoque_restaurante", "estoque-count":"estoque_restaurante", "estoque-report":"estoque_restaurante", restricoes:"restaurante_restricoes", louca:"restaurante_louca", cafe:"restaurante_cafe"}},
+    restaurante:   {view:"restauranteView", attr:"data-rsub", abas:{abertas:"restaurante_comandas", contas:"restaurante_acomodacoes", historico:"restaurante_historico", cardapio:"restaurante_cardapio", relatorio:"restaurante_relatorio", "estoque-itens":"estoque_restaurante", "estoque-count":"estoque_restaurante", "estoque-report":"estoque_restaurante", restricoes:"restaurante_restricoes", louca:"restaurante_louca", cafe:"restaurante_cafe", receitas:"restaurante_receitas"}},
     recepcao:      {view:"recepcaoView", attr:"data-rsub", abas:{abastecimento:"recepcao_solicitacoes", limpeza:"recepcao_limpeza", avulsos:"recepcao_avulsos", chegadas:"recepcao_chegadas", entrada:"recepcao_entrada", chuvas:"recepcao_chuvas", qr:"recepcao_qr", validades:"recepcao_validades", revisao:"recepcao_revisao"}},
     servico_geral: {view:"servicoGeralView", attr:"data-sgsub", abas:{jacuzzi:"servico_geral_jacuzzi", predial:"servico_geral_predial"}},
     escala_trabalho:{view:"escalaView", attr:"data-eqsub", abas:{calendario:"escala_horarios", trocas:"escala_trocas", horarios:"escala_horarios", folga:"escala_folga", guarda:"escala_guarda", feriados:"escala_feriados", setor:"escala_setor"}},
@@ -12811,6 +12811,155 @@
     });
   }
 
+  // ---------- Receitas (aba do Restaurante): nome do prato, ingredientes e modo de preparo ----------
+  var receitas = {carregado:false, carregando:false, erro:false, lista:[], busca:"", cat:"", abertaId:null};
+  function receitasCarregar(){
+    if(receitas.carregando) return;
+    receitas.carregando = true;
+    sb.from("receitas").select("*").order("nome").then(function(res){
+      receitas.carregando = false;
+      if(res.error){ console.error(res.error); receitas.erro = true; }
+      else { receitas.erro = false; receitas.lista = (res.data||[]).map(function(r){ if(!Array.isArray(r.ingredientes)) r.ingredientes = []; return r; }); receitas.carregado = true; }
+      if(appSection === "restaurante" && restSub === "receitas" && !restComandaId) renderRestaurante();
+    });
+  }
+  function receitaTextoCompleto(r){
+    var t = r.nome + (r.categoria?(" ("+r.categoria+")"):"") + "\n";
+    if(r.porcoes || r.tempo_preparo) t += [r.porcoes?("Rende: "+r.porcoes):"", r.tempo_preparo?("Tempo: "+r.tempo_preparo):""].filter(Boolean).join(" · ") + "\n";
+    t += "\nINGREDIENTES\n" + (r.ingredientes||[]).map(function(i){ return "- " + [i.q, i.n].filter(Boolean).join(" "); }).join("\n");
+    var passos = String(r.modo_preparo||"").split("\n").map(function(x){ return x.trim(); }).filter(Boolean);
+    t += "\n\nMODO DE PREPARO\n" + passos.map(function(x,i){ return (i+1)+". "+x.replace(/^\d+[\.\)\-]\s*/,""); }).join("\n");
+    if(r.observacoes) t += "\n\nOBSERVAÇÕES\n" + r.observacoes;
+    return t;
+  }
+  function receitasHtml(){
+    if(!receitas.carregado && !receitas.erro){ receitasCarregar(); return '<div class="empty">Carregando receitas…</div>'; }
+    if(receitas.erro) return '<div class="empty">Não consegui carregar as receitas.<br><button class="btn btn-in" id="recRetry" style="margin-top:10px;">Tentar de novo</button></div>';
+    var editar = podeEditarAba("restaurante","receitas"), excluir = podeExcluirAba("restaurante","receitas");
+    var aberta = receitas.abertaId ? receitas.lista.filter(function(x){ return x.id === receitas.abertaId; })[0] : null;
+    if(receitas.abertaId && !aberta) receitas.abertaId = null;
+    var h = "";
+    if(aberta){
+      var r = aberta;
+      h += '<button class="btn btn-out" id="recVoltar" style="margin-bottom:10px;">‹ Voltar</button>';
+      h += '<div class="card"><p class="item-name" style="margin:0 0 4px;font-size:19px;">'+escapeHtml(r.nome)+'</p>' +
+        '<p class="item-meta" style="margin:0;">'+[r.categoria?escapeHtml(r.categoria):"", r.porcoes?("rende "+escapeHtml(r.porcoes)):"", r.tempo_preparo?("⏱ "+escapeHtml(r.tempo_preparo)):""].filter(Boolean).join(" · ")+'</p></div>';
+      h += '<div class="section-title" style="margin-top:14px;">Ingredientes</div><div class="card">';
+      if(!(r.ingredientes||[]).length) h += '<p class="item-meta" style="margin:0;">Nenhum ingrediente cadastrado.</p>';
+      (r.ingredientes||[]).forEach(function(i){
+        h += '<div style="display:flex;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);"><span style="min-width:84px;font-weight:800;color:var(--teal-900);">'+escapeHtml(i.q||"")+'</span><span>'+escapeHtml(i.n||"")+'</span></div>';
+      });
+      h += '</div><div class="section-title" style="margin-top:14px;">Modo de preparo</div><div class="card">';
+      var passos = String(r.modo_preparo||"").split("\n").map(function(x){ return x.trim(); }).filter(Boolean);
+      if(!passos.length) h += '<p class="item-meta" style="margin:0;">Modo de preparo não preenchido.</p>';
+      passos.forEach(function(x,i){
+        h += '<div style="display:flex;gap:10px;margin-bottom:10px;"><span style="flex:none;width:26px;height:26px;border-radius:50%;background:var(--teal-700);color:#fff;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;">'+(i+1)+'</span><span style="padding-top:2px;line-height:1.45;">'+escapeHtml(x.replace(/^\d+[\.\)\-]\s*/,""))+'</span></div>';
+      });
+      h += '</div>';
+      if(r.observacoes) h += '<div class="section-title" style="margin-top:14px;">Observações</div><div class="card"><p style="margin:0;white-space:pre-wrap;">'+escapeHtml(r.observacoes)+'</p></div>';
+      h += '<div class="item-actions" style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;">' +
+        '<button class="btn btn-in" id="recCopiar">Copiar receita</button>' +
+        (editar ? '<button class="btn btn-out" id="recEditar">Editar</button>' : '') +
+        (excluir ? '<button class="btn btn-out" id="recExcluir" style="color:var(--red-600);">Excluir</button>' : '') +
+        '<button class="btn btn-out" id="recHist">Histórico</button></div>';
+      return h;
+    }
+    var cats = []; receitas.lista.forEach(function(x){ if(x.categoria && cats.indexOf(x.categoria)===-1) cats.push(x.categoria); }); cats.sort();
+    h += (editar ? '<button class="btn btn-in" id="recNova" style="width:100%;margin-bottom:12px;padding:13px;">+ Nova receita</button>' : '');
+    h += '<input type="search" id="recBusca" placeholder="Buscar receita ou ingrediente" value="'+escapeHtml(receitas.busca)+'" style="'+REST_INPUT+'margin-bottom:10px;">';
+    if(cats.length){
+      h += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;"><button type="button" class="recCat" data-c="" style="padding:6px 12px;border-radius:99px;border:1px solid var(--line);background:'+(receitas.cat===""?'var(--teal-700);color:#fff':'#fff')+';font-family:inherit;font-size:12.5px;font-weight:700;">Todas</button>';
+      cats.forEach(function(c){ h += '<button type="button" class="recCat" data-c="'+escapeHtml(c)+'" style="padding:6px 12px;border-radius:99px;border:1px solid var(--line);background:'+(receitas.cat===c?'var(--teal-700);color:#fff':'#fff')+';font-family:inherit;font-size:12.5px;font-weight:700;">'+escapeHtml(c)+'</button>'; });
+      h += '</div>';
+    }
+    var q = receitas.busca.trim().toLowerCase();
+    var vis = receitas.lista.filter(function(x){
+      if(receitas.cat && x.categoria !== receitas.cat) return false;
+      if(!q) return true;
+      return (x.nome||"").toLowerCase().indexOf(q) > -1 || (x.ingredientes||[]).some(function(i){ return (i.n||"").toLowerCase().indexOf(q) > -1; });
+    });
+    if(!vis.length) h += '<div class="empty">'+(receitas.lista.length ? 'Nenhuma receita encontrada.' : ('Nenhuma receita cadastrada ainda.'+(editar?' Toque em “Nova receita” para criar a primeira.':'')))+'</div>';
+    vis.forEach(function(x){
+      h += '<div class="card recCard" data-id="'+x.id+'" style="cursor:pointer;padding:12px 14px;"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;"><span class="item-name" style="margin:0;">'+escapeHtml(x.nome)+'</span><span style="color:var(--ink-600);">›</span></div>' +
+        '<p class="item-meta" style="margin:3px 0 0;">'+[x.categoria?escapeHtml(x.categoria):"", (x.ingredientes||[]).length+" ingrediente(s)", x.tempo_preparo?escapeHtml(x.tempo_preparo):""].filter(Boolean).join(" · ")+'</p></div>';
+    });
+    return h;
+  }
+  function receitasLigar(main){
+    var g = function(id){ return main.querySelector("#"+id); };
+    var retry = g("recRetry"); if(retry) retry.onclick = function(){ receitas.erro = false; receitas.carregado = false; renderRestaurante(); };
+    var nova = g("recNova"); if(nova) nova.onclick = function(){ receitaSheet(null); };
+    var busca = g("recBusca"); if(busca) busca.oninput = function(){
+      receitas.busca = busca.value; var pos = busca.selectionStart; renderRestaurante();
+      var nb = document.getElementById("recBusca"); if(nb){ nb.focus(); try{ nb.setSelectionRange(pos,pos); }catch(e){} }
+    };
+    main.querySelectorAll(".recCat").forEach(function(b){ b.onclick = function(){ receitas.cat = b.getAttribute("data-c"); renderRestaurante(); }; });
+    main.querySelectorAll(".recCard").forEach(function(c){ c.onclick = function(){ receitas.abertaId = c.getAttribute("data-id"); renderRestaurante(); window.scrollTo(0,0); }; });
+    var volta = g("recVoltar"); if(volta) volta.onclick = function(){ receitas.abertaId = null; renderRestaurante(); };
+    var r = receitas.abertaId ? receitas.lista.filter(function(x){ return x.id === receitas.abertaId; })[0] : null;
+    if(!r) return;
+    var cp = g("recCopiar"); if(cp) cp.onclick = function(){
+      var t = receitaTextoCompleto(r);
+      if(navigator.share){ navigator.share({title:r.nome, text:t}).catch(function(){}); }
+      else if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(t).then(function(){ showToast("Receita copiada"); }, function(){ window.prompt("Copie a receita:", t); }); }
+      else window.prompt("Copie a receita:", t);
+    };
+    var ed = g("recEditar"); if(ed) ed.onclick = function(){ receitaSheet(r); };
+    var hs = g("recHist"); if(hs) hs.onclick = function(){ abrirHistoricoSheet("receitas", r.id, r.nome); };
+    var ex = g("recExcluir"); if(ex) ex.onclick = async function(){
+      if(!confirm("Excluir a receita “"+r.nome+"”? Não dá para desfazer.")) return;
+      try{
+        await dbDelete("receitas", r.id);
+        receitas.lista = receitas.lista.filter(function(x){ return x.id !== r.id; }); receitas.abertaId = null;
+        showToast("Receita excluída"); renderRestaurante();
+      }catch(err){ console.error(err); showToast("Erro ao excluir a receita"); }
+    };
+  }
+  function receitaLinhaIngHtml(q, n){
+    return '<div class="recIng" style="display:flex;gap:6px;margin-bottom:6px;"><input type="text" class="recIngQ" placeholder="Qtd (ex: 200 g)" value="'+escapeHtml(q||"")+'" style="'+REST_INPUT+'width:38%;flex:none;"><input type="text" class="recIngN" placeholder="Ingrediente" value="'+escapeHtml(n||"")+'" style="'+REST_INPUT+'flex:1;"><button type="button" class="btn btn-out recIngDel" style="flex:none;padding:0 12px;" title="Remover">✕</button></div>';
+  }
+  function receitaSheet(r){
+    var cats = []; receitas.lista.forEach(function(x){ if(x.categoria && cats.indexOf(x.categoria)===-1) cats.push(x.categoria); });
+    var ings = (r && r.ingredientes && r.ingredientes.length) ? r.ingredientes : [{q:"",n:""},{q:"",n:""},{q:"",n:""}];
+    var ov = restAbrirSheet(r ? "Editar receita" : "Nova receita",
+      '<label style="display:block;margin-bottom:10px;font-size:13.5px;">Nome do prato<br><input type="text" id="rcNome" value="'+escapeHtml(r?r.nome:"")+'" style="'+REST_INPUT+'"></label>' +
+      '<div style="display:flex;gap:8px;margin-bottom:10px;"><label style="flex:1;font-size:13.5px;">Categoria<br><input type="text" id="rcCat" list="rcCats" placeholder="Entrada, Prato, Sobremesa…" value="'+escapeHtml(r&&r.categoria?r.categoria:"")+'" style="'+REST_INPUT+'"><datalist id="rcCats">'+cats.map(function(c){ return '<option value="'+escapeHtml(c)+'">'; }).join("")+'</datalist></label>' +
+      '<label style="flex:1;font-size:13.5px;">Rende<br><input type="text" id="rcPorc" placeholder="4 porções" value="'+escapeHtml(r&&r.porcoes?r.porcoes:"")+'" style="'+REST_INPUT+'"></label></div>' +
+      '<label style="display:block;margin-bottom:10px;font-size:13.5px;">Tempo de preparo<br><input type="text" id="rcTempo" placeholder="40 minutos" value="'+escapeHtml(r&&r.tempo_preparo?r.tempo_preparo:"")+'" style="'+REST_INPUT+'"></label>' +
+      '<p style="margin:6px 0 6px;font-size:13.5px;font-weight:800;">Ingredientes</p><div id="rcIngs">'+ings.map(function(i){ return receitaLinhaIngHtml(i.q, i.n); }).join("")+'</div>' +
+      '<button type="button" class="btn btn-out" id="rcIngAdd" style="margin-bottom:12px;">+ Ingrediente</button>' +
+      '<label style="display:block;margin-bottom:10px;font-size:13.5px;">Modo de preparo <span style="color:var(--ink-600);">(um passo por linha)</span><br><textarea id="rcModo" rows="7" placeholder="Pique a cebola…&#10;Refogue por 5 minutos…" style="'+REST_INPUT+'resize:vertical;">'+escapeHtml(r&&r.modo_preparo?r.modo_preparo:"")+'</textarea></label>' +
+      '<label style="display:block;margin-bottom:10px;font-size:13.5px;">Observações (opcional)<br><textarea id="rcObs" rows="2" style="'+REST_INPUT+'resize:vertical;">'+escapeHtml(r&&r.observacoes?r.observacoes:"")+'</textarea></label>' +
+      '<div class="sheet-actions"><button class="btn-primary" id="rcSalvar">Salvar</button></div>');
+    var box = ov.querySelector("#rcIngs");
+    function ligaDel(){ box.querySelectorAll(".recIngDel").forEach(function(b){ b.onclick = function(){ b.parentNode.remove(); }; }); }
+    ligaDel();
+    ov.querySelector("#rcIngAdd").onclick = function(){
+      box.insertAdjacentHTML("beforeend", receitaLinhaIngHtml("",""));
+      ligaDel(); var ult = box.querySelectorAll(".recIngQ"); ult[ult.length-1].focus();
+    };
+    ov.querySelector("#rcSalvar").onclick = async function(){
+      var nome = ov.querySelector("#rcNome").value.trim();
+      if(!nome){ showToast("Dê um nome ao prato"); return; }
+      var ingredientes = [];
+      box.querySelectorAll(".recIng").forEach(function(row){
+        var q = row.querySelector(".recIngQ").value.trim(), n = row.querySelector(".recIngN").value.trim();
+        if(q || n) ingredientes.push({q:q, n:n});
+      });
+      var payload = {
+        nome:nome, categoria:(ov.querySelector("#rcCat").value.trim()||null), porcoes:(ov.querySelector("#rcPorc").value.trim()||null),
+        tempo_preparo:(ov.querySelector("#rcTempo").value.trim()||null), ingredientes:ingredientes,
+        modo_preparo:(ov.querySelector("#rcModo").value.trim()||null), observacoes:(ov.querySelector("#rcObs").value.trim()||null)
+      };
+      this.disabled = true;
+      try{
+        if(r){ var u = await dbUpdate("receitas", r.id, payload, function(x){ return x; }); Object.assign(r, u); if(!Array.isArray(r.ingredientes)) r.ingredientes = []; }
+        else { payload.id = uid(); payload.ativo = true; var n = await dbInsert("receitas", payload, function(x){ return x; }); if(!Array.isArray(n.ingredientes)) n.ingredientes = []; receitas.lista.push(n); receitas.lista.sort(function(a,b){ return String(a.nome).localeCompare(String(b.nome)); }); receitas.abertaId = n.id; }
+        restFecharSheet(); showToast("Receita salva"); renderRestaurante();
+      }catch(err){ console.error(err); showToast("Erro ao salvar a receita"); this.disabled = false; }
+    };
+  }
+
   function renderRestaurante(){
     var main = document.getElementById("restauranteView");
     restLigarTempoReal();
@@ -12836,6 +12985,7 @@
       '<button data-rsub="relatorio" class="'+(restSub==="relatorio"?"active":"")+'">Relatório</button>' +
       '<button data-rsub="restricoes" class="'+(restSub==="restricoes"?"active":"")+'">Restrições'+(restricoesPendentesN()?(' · '+restricoesPendentesN()):'')+'</button>' +
       '<button data-rsub="cafe" class="'+(restSub==="cafe"?"active":"")+'">Café da manhã</button>' +
+      '<button data-rsub="receitas" class="'+(restSub==="receitas"?"active":"")+'">Receitas</button>' +
       '<button data-rsub="louca" class="'+(restSub==="louca"?"active":"")+'">Serviço do dia'+(loucaPendentes().length?(' · '+loucaPendentes().length):'')+'</button>' +
       (podeEstoqueRestaurante() ? '<button data-rsub="estoque-itens">Estoque</button><button data-rsub="estoque-count">Contagem</button><button data-rsub="estoque-report">Consumo</button>' : '') +
       '</div>';
@@ -12888,6 +13038,8 @@
         var forma = c.consumo_interno ? "consumo interno" : (c.status==="cobrada" ? "cobrado na acomodação" : (REST_PAGAMENTOS.filter(function(p){ return p[0]===c.forma_pagamento; })[0]||[0,"—"])[1]);
         html += '<div class="card rest-card" data-id="'+c.id+'" style="cursor:pointer;"><div style="display:flex;justify-content:space-between;"><span class="item-name" style="margin:0;">'+escapeHtml(restTitulo(c))+'</span><strong>'+restMoney(restTotal(c))+'</strong></div><p class="item-meta" style="margin:2px 0 0;">'+dt.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})+' · '+forma+'</p>'+(c.consumo_interno && restLinhasDe(c.id).length ? '' : '')+'</div>';
       });
+    } else if(restSub === "receitas"){
+      html += receitasHtml();
     } else {
       var editar = podeEditarAba("restaurante","cardapio");
       html += (editar ? '<button class="btn btn-in" id="restNovoItem" style="width:100%;margin-bottom:12px;padding:13px;">+ Novo item no cardápio</button>' : '');
@@ -12914,6 +13066,7 @@
     if(restSub === "relatorio") restRelatorioLigar(main);
     if(restSub === "restricoes") ligarCopiarMsgRestricao(main);
     if(restSub === "cafe") cafeLigar(main);
+    if(restSub === "receitas") receitasLigar(main);
     main.querySelectorAll(".rest-card").forEach(function(c){
       c.onclick = async function(){
         restComandaId = c.getAttribute("data-id");
@@ -15372,6 +15525,7 @@
     {key:"restaurante_restricoes", label:"Restaurante — só Restrições alimentares", sub:true},
     {key:"restaurante_louca", label:"Restaurante — só Serviço do dia (louça para recolher)", sub:true},
     {key:"restaurante_cafe", label:"Restaurante — só Café da manhã (próximos 7 dias)", sub:true},
+    {key:"restaurante_receitas", label:"Restaurante — só Receitas (pratos, ingredientes e modo de preparo)", sub:true},
     {key:"restaurante_acao_240", label:"Restaurante — lançar itens na mesa 240 (cortesia)", acao:true},
     {key:"restaurante_acao_fechar", label:"Restaurante — fechar conta", acao:true},
     {key:"restaurante_acao_lancar_conta", label:"Restaurante — lançar na conta da acomodação", acao:true},
