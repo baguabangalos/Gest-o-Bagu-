@@ -7741,6 +7741,7 @@
   }
   // Expande as atividades "vários horários" em uma ocorrência por horário
   // (id virtual "idAtividade@HH:MM") e aplica o filtro de quem está trabalhando.
+  var ckAdminVerTudo = false; // administração: por padrão também vê só o que cai no próprio horário
   function ocorrenciasUnicoParaMim(atividades, execucao){
     var out = [];
     atividades.forEach(function(a){
@@ -7754,7 +7755,7 @@
     });
     // atividades "só para uma pessoa": aparecem só pra ela, a qualquer hora do dia
     out = out.filter(function(a){ return !a.restritoA || (currentUser && a.restritoA === currentUser.id); });
-    var ehGestao = currentUser && (currentUser.role === "admin");
+    var ehGestao = currentUser && currentUser.role === "admin" && ckAdminVerTudo;
     if(ehGestao) return {lista:out, filtrado:false};
     var souRestrita = function(a){ return !!a.restritoA && currentUser && a.restritoA === currentUser.id; };
     var agora = new Date();
@@ -8433,6 +8434,8 @@
     renderChecklistTurnoBody(main, turno, execucao, tarefasChecklistHtml() + managementHtml + switcherHtml);
     if(podeGerirTurnos) bindTurnoManagementEvents(main);
     bindTarefasChecklist(main);
+    var ckVerTudoBtn = main.querySelector("#ckVerTudoBtn");
+    if(ckVerTudoBtn) ckVerTudoBtn.onclick = function(){ ckAdminVerTudo = !ckAdminVerTudo; renderChecklistTurno(); };
     main.querySelectorAll(".turno-switch-btn").forEach(function(btn){
       btn.onclick = function(){
         checklistTurnoSelecionado = btn.getAttribute("data-turno-id");
@@ -8457,7 +8460,7 @@
       '<p class="item-meta">ciclo de '+fmtDateOnly(dateAtLocalTime(execucao.data,"00:00").getTime())+' — reinicia às '+escapeHtml(turno.horaInicio)+' do dia seguinte'+(turno.horaFim?(' · término às '+escapeHtml(turno.horaFim)):'')+'</p>' +
     '</div>';
     if(unico){
-      html = (htmlPrefixo||"") + '<div class="card" style="margin-bottom:14px;"><p style="margin:0 0 3px;font-size:16px;font-weight:800;">Checklist da pousada</p><p class="item-meta">'+fmtDateOnly(dateAtLocalTime(execucao.data,"00:00").getTime())+' — '+(unicoInfo.filtrado ? 'aparece o que cai no horário em que você está escalada(o); o que passar do horário sem ser feito fica pendente. Quando alguém marca, vale pra todo mundo.' : 'visão completa (administração). Quando alguém marca, vale pra todo mundo.')+'</p></div>';
+      html = (htmlPrefixo||"") + '<div class="card" style="margin-bottom:14px;"><p style="margin:0 0 3px;font-size:16px;font-weight:800;">Checklist da pousada</p><p class="item-meta">'+fmtDateOnly(dateAtLocalTime(execucao.data,"00:00").getTime())+' — '+(unicoInfo.filtrado ? 'aparece o que cai no horário em que você está escalada(o); o que passar do horário sem ser feito fica pendente. Quando alguém marca, vale pra todo mundo.' : 'visão completa (administração). Quando alguém marca, vale pra todo mundo.')+'</p>'+(currentUser && currentUser.role==="admin" ? '<button type="button" id="ckVerTudoBtn" class="btn btn-out" style="margin-top:8px;">'+(ckAdminVerTudo?'Ver só o meu horário':'Ver todas as atividades')+'</button>' : '')+'</div>';
       if(unicoInfo.filtrado && atividades.length === 0) html += '<div class="empty">Nada para você agora: não há atividade no seu horário de hoje (ou você não está escalada(o)).</div>';
     }
     if(!execucao.concluidoEm && turno.horaFim && !unico){
